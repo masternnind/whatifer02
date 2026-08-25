@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>한양사이버대학교(HYCU) 통합 학점 및 졸업 진단 시스템</title>
+    <!-- 1. 분리한 설정/과목 DB 파일 불러오기 -->
+    <script src="hycu-config.js"></script>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        hycu: {
+                            blue: '#003B80',
+                            navy: '#0B1E3D',
+                            sky: '#0072CE',
+                            light: '#F0F4F8',
+                            accent: '#E0A100'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- React & React DOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <!-- Babel -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+        body { font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif; }
+        @media print {
+            .no-print { display: none !important; }
+            .print-only { display: block !important; }
+            body { background: white; color: black; }
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased min-h-screen">
+    <div id="root"></div>
+
+    <script type="text/babel">
+
+        const Icon = ({ name, size = 18, className = "" }) => {
+            const icons = {
+                book: <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 19.5A2.5 2.5 0 0 0 6.5 22H20V2H6.5A2.5 2.5 0 0 0 4 4.5v15z M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2"/>,
+                graduationCap: <path d="M22 10v6M2 10l10-5 10 5-10 5zM6 12v5c3 3 9 3 12 0v-5"/>,
+                calc: <path d="M16 2H8C6.34 2 5 3.34 5 5v14c0 1.66 1.34 3 3 3h8c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3zM8 6h8v2H8V6zm1 5h2v2H9v-2zm0 4h2v2H9v-2zm4-4h2v2h-2v-2zm0 4h2v2h-2v-2z"/>,
+                award: <path d="M12 15l-3.5 3.5 1-4.5L6 10.5l4.5-.5L12 6l1.5 4 4.5.5-3.5 3.5 1 4.5z"/>,
+                check: <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14M22 4L12 14.01l-3-3"/>,
+                plus: <path d="M12 5v14M5 12h14"/>,
+                trash: <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>,
+                download: <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>,
+                upload: <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>,
+                refresh: <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>,
+                fileText: <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M16 13H8M16 17H8M10 9H8"/>,
+                info: <g><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></g>,
+                user: <g><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></g>,
+                target: <g><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></g>,
+                print: <g><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></g>
+            };
+            return (
+                <svg className={`inline-block ${className}`} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    {icons[name] || icons.info}
+                </svg>
+            );
+        };
+
+        function App() {
+            // 사용자 설정 정보 상태 (이름, 학번 항목 제거)
+            const [studentInfo, setStudentInfo] = React.useState({
+                admissionType: "freshman",     // freshman, transfer_2, transfer_3
+                transferAffinity: "same",      // same, similar, other
+                department: "컴퓨터공학과",
+                targetGpa: 4.0
+            });
+
+            // 수강 과목 데이터 상태
+            const [userCourses, setUserCourses] = React.useState([
+                { id: 1, semester: "1-1", name: "컴퓨터프로그래밍기초", credits: 3, type: "전공필수", grade: "A+" },
+                { id: 2, semester: "1-1", name: "IT융합공학개론", credits: 3, type: "전공선택", grade: "A0" },
+                { id: 3, semester: "1-1", name: "AI리터러시", credits: 2, type: "기초교양", grade: "A+" },
+                { id: 4, semester: "1-1", name: "창의적사고와글쓰기", credits: 3, type: "기초교양", grade: "B+" },
+                { id: 5, semester: "1-2", name: "C언어기반 코딩교육", credits: 3, type: "전공필수", grade: "A+" },
+                { id: 6, semester: "1-2", name: "파이썬언어기반 코딩교육", credits: 3, type: "전공선택", grade: "A0" },
+                { id: 7, semester: "1-2", name: "사랑의실천", credits: 3, type: "기초교양", grade: "A+" }
+            ]);
+
+            // 활성화된 탭
+            const [activeTab, setActiveTab] = React.useState('dashboard');
+            const [selectedSemester, setSelectedSemester] = React.useState('all');
+
+            // 신규 과목 추가 Form State
+            const [newCourse, setNewCourse] = React.useState({
+                semester: "2-1",
+                name: "",
+                credits: 3,
+                type: "전공필수",
+                grade: "A+"
+            });
+
+            // 로컬 스토리지 자동 저장 및 불러오기
+            React.useEffect(() => {
+                const savedInfo = localStorage.getItem('HYCU_STUDENT_INFO');
+                const savedCourses = localStorage.getItem('HYCU_USER_COURSES');
+                if (savedCourses) setUserCourses(JSON.parse(savedCourses));
+                if (savedInfo) {
+                    const parsed = JSON.parse(savedInfo);
+                    delete parsed.name;
+                    delete parsed.studentId;
+                    setStudentInfo(parsed);
+                }
+            }, []);
+
+            React.useEffect(() => {
+                localStorage.setItem('HYCU_STUDENT_INFO', JSON.stringify(studentInfo));
+                localStorage.setItem('HYCU_USER_COURSES', JSON.stringify(userCourses));
+            }, [studentInfo, userCourses]);
+
+            // 인정학점 계산 함수
+            const getTransferCredits = () => {
+                const matrix = HYCU_CONFIG.transferCreditMatrix[studentInfo.admissionType] || HYCU_CONFIG.transferCreditMatrix['freshman'];
+                const affinity = matrix[studentInfo.transferAffinity] || matrix['same'];
+                return affinity;
+            };
+
+            const transferInfo = getTransferCredits();
+
+            const calculateStats = () => {
+                let totalCompletedCredits = transferInfo.total;
+                let majorCredits = transferInfo.maj;
+                let libCredits = transferInfo.lib;
+                let genCredits = transferInfo.gen;
+
+                let gradedPointsSum = 0;
+                let gradedCreditsSum = 0;
+
+                let majorGradedPointsSum = 0;
+                let majorGradedCreditsSum = 0;
+
+                userCourses.forEach(c => {
+                    const cr = Number(c.credits) || 0;
+                    totalCompletedCredits += cr;
+
+                    if (c.type.includes("전공")) {
+                        majorCredits += cr;
+                    } else if (c.type.includes("교양")) {
+                        libCredits += cr;
+                    } else {
+                        genCredits += cr;
+                    }
+
+                    const point = HYCU_CONFIG.gradePoints[c.grade];
+                    if (point !== null && point !== undefined) {
+                        gradedPointsSum += point * cr;
+                        gradedCreditsSum += cr;
+
+                        if (c.type.includes("전공")) {
+                            majorGradedPointsSum += point * cr;
+                            majorGradedCreditsSum += cr;
+                        }
+                    }
+                });
+
+                const overallGpa = gradedCreditsSum > 0 ? (gradedPointsSum / gradedCreditsSum).toFixed(2) : "0.00";
+                const majorGpa = majorGradedCreditsSum > 0 ? (majorGradedPointsSum / majorGradedCreditsSum).toFixed(2) : "0.00";
+
+                return {
+                    totalCompletedCredits,
+                    majorCredits,
+                    libCredits,
+                    genCredits,
+                    overallGpa: parseFloat(overallGpa),
+                    majorGpa: parseFloat(majorGpa),
+                    gradedCreditsSum
+                };
+            };
+
+            const stats = calculateStats();
+
+            // 과목 삭제
+            const handleDeleteCourse = (id) => {
+                setUserCourses(userCourses.filter(c => c.id !== id));
+            };
+
+            // 신규 과목 직접 추가
+            const handleAddCourse = (e) => {
+                e.preventDefault();
+                if (!newCourse.name.trim()) return alert("과목명을 입력해 주세요.");
+                const item = {
+                    ...newCourse,
+                    id: Date.now(),
+                    credits: Number(newCourse.credits)
+                };
+                setUserCourses([...userCourses, item]);
+                setNewCourse({ ...newCourse, name: "" });
+            };
+
+            // 커리큘럼 DB에서 과목 클릭으로 빠른 추가
+            const handleAddFromDb = (courseObj) => {
+                const isMajor = courseObj.type !== "일반/교양";
+                const item = {
+                    id: Date.now(),
+                    semester: selectedSemester === 'all' ? "2-1" : selectedSemester,
+                    name: courseObj.name,
+                    credits: courseObj.credits,
+                    type: isMajor ? "전공선택" : "기초교양",
+                    grade: "A+"
+                };
+                setUserCourses([...userCourses, item]);
+                alert(`[${courseObj.name}] 과목이 ${item.semester} 학기에 추가되었습니다!`);
+            };
+
+            // 샘플 데이터 로드
+            const handleLoadSample = () => {
+                if (confirm("기존 데이터가 샘플로 대치됩니다. 계속하시겠습니까?")) {
+                    setStudentInfo({
+                        admissionType: "transfer_3",
+                        transferAffinity: "same",
+                        department: "컴퓨터공학과",
+                        targetGpa: 4.2
+                    });
+                    setUserCourses([
+                        { id: 101, semester: "3-1", name: "데이터베이스", credits: 3, type: "전공필수", grade: "A+" },
+                        { id: 102, semester: "3-1", name: "컴퓨터구조론", credits: 3, type: "전공필수", grade: "A0" },
+                        { id: 103, semester: "3-1", name: "운영체제", credits: 3, type: "전공필수", grade: "A+" },
+                        { id: 104, semester: "3-1", name: "AI시대의과학기술과윤리", credits: 3, type: "기초교양", grade: "B+" },
+                        { id: 105, semester: "3-2", name: "소프트웨어공학", credits: 3, type: "전공선택", grade: "A+" },
+                        { id: 106, semester: "3-2", name: "컴퓨터네트워크", credits: 3, type: "전공선택", grade: "A0" }
+                    ]);
+                }
+            };
+
+            // JSON 백업 다운로드
+            const handleExportJson = () => {
+                const data = { studentInfo, userCourses };
+                const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `HYCU_학점관리_${studentInfo.department}.json`;
+                a.click();
+            };
+
+            // JSON 복원
+            const handleImportJson = (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    try {
+                        const parsed = JSON.parse(event.target.result);
+                        if (parsed.studentInfo && parsed.userCourses) {
+                            delete parsed.studentInfo.name;
+                            delete parsed.studentInfo.studentId;
+                            setStudentInfo(parsed.studentInfo);
+                            setUserCourses(parsed.userCourses);
+                            alert("데이터를 성공적으로 불러왔습니다!");
+                        }
+                    } catch (err) {
+                        alert("올바르지 않은 백업 파일 형식입니다.");
+                    }
+                };
+                reader.readAsText(file);
+            };
+
+            return (
+                <div className="min-h-screen flex flex-col">
+                    {}
+                    <header className="bg-hycu-navy text-white shadow-md no-print">
+                        <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
+                            <div className="flex items-center gap-3">
+                                <span className="text-3xl">{HYCU_CONFIG.univLogoEmoji}</span>
+                                <div>
+                                    <h1 className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
+                                        {HYCU_CONFIG.univName}
+                                        <span className="text-xs bg-hycu-sky/30 border border-hycu-sky text-blue-200 px-2 py-0.5 rounded-full font-normal">
+                                            통합 학사·졸업 진단
+                                        </span>
+                                    </h1>
+                                    <p className="text-xs text-slate-300">
+                                        {studentInfo.department} 학점 관리 서포터
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 text-sm">
+                                <button onClick={handleLoadSample} className="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded-lg text-slate-200 flex items-center gap-1 transition">
+                                    <Icon name="refresh" size={14} /> 샘플로드
+                                </button>
+                                <button onClick={handleExportJson} className="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded-lg text-slate-200 flex items-center gap-1 transition">
+                                    <Icon name="download" size={14} /> 백업
+                                </button>
+                                <label className="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded-lg text-slate-200 flex items-center gap-1 cursor-pointer transition">
+                                    <Icon name="upload" size={14} /> 복원
+                                    <input type="file" accept=".json" onChange={handleImportJson} className="hidden" />
+                                </label>
+                                <button onClick={() => window.print()} className="px-3 py-1.5 bg-hycu-sky hover:bg-blue-600 text-white rounded-lg font-medium flex items-center gap-1 transition">
+                                    <Icon name="print" size={14} /> 리포트 출력
+                                </button>
+                            </div>
+                        </div>
+                    </header>
+
+                    {}
+                    <div className="bg-white border-b border-slate-200 shadow-sm no-print">
+                        <div className="max-w-7xl mx-auto px-4 py-4 grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-500 mb-1">입학 구분</label>
+                                <select 
+                                    value={studentInfo.admissionType} 
+                                    onChange={e => setStudentInfo({ ...studentInfo, admissionType: e.target.value })}
+                                    className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-hycu-blue outline-none bg-white"
+                                >
+                                    {HYCU_CONFIG.admissionTypes.map(type => (
+                                        <option key={type.value} value={type.value}>{type.label}</option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            {studentInfo.admissionType !== 'freshman' ? (
+                                <div>
+                                    <label className="block text-xs font-semibold text-slate-500 mb-1">전적대학 전공 연관성</label>
+                                    <select 
+                                        value={studentInfo.transferAffinity} 
+                                        onChange={e => setStudentInfo({ ...studentInfo, transferAffinity: e.target.value })}
+                                        className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-hycu-blue outline-none bg-white"
+                                    >
+                                        <option value="same">동일전공 (전공학점 최대인정)</option>
+                                        <option value="similar">유사전공 (일부전공 인정)</option>
+                                        <option value="other">타전공 (교양/일반선택 인정)</option>
+                                    </select>
+                                </div>
+                            ) : (
+                                <div>
+                                    <label className="block text-xs font-semibold text-slate-500 mb-1">목표 GPA 평점</label>
+                                    <input 
+                                        type="number" 
+                                        step="0.1" 
+                                        min="2.0" 
+                                        max="4.5"
+                                        value={studentInfo.targetGpa} 
+                                        onChange={e => setStudentInfo({ ...studentInfo, targetGpa: parseFloat(e.target.value) || 4.0 })}
+                                        className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-hycu-blue outline-none" 
+                                    />
+                                </div>
+                            )}
+
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-500 mb-1">소속 학과 선택</label>
+                                <select 
+                                    value={studentInfo.department} 
+                                    onChange={e => setStudentInfo({ ...studentInfo, department: e.target.value })}
+                                    className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-hycu-blue outline-none bg-white font-medium text-hycu-navy"
+                                >
+                                    {HYCU_CONFIG.departmentGroups.map(group => (
+                                        <optgroup key={group.groupName} label={`-- ${group.groupName} --`}>
+                                            {group.departments.map(dept => (
+                                                <option key={dept.value} value={dept.value}>{dept.label}</option>
+                                            ))}
+                                        </optgroup>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="bg-slate-200 border-b border-slate-300 no-print">
+                        <div className="max-w-7xl mx-auto px-4 flex gap-2">
+                            <button 
+                                onClick={() => setActiveTab('dashboard')} 
+                                className={`px-5 py-3 font-semibold text-sm flex items-center gap-2 border-b-2 transition ${activeTab === 'dashboard' ? 'border-hycu-blue text-hycu-blue bg-white shadow-sm' : 'border-transparent text-slate-600 hover:text-slate-900'}`}
+                            >
+                                <Icon name="award" /> 학사 진단 대시보드
+                            </button>
+                            <button 
+                                onClick={() => setActiveTab('manager')} 
+                                className={`px-5 py-3 font-semibold text-sm flex items-center gap-2 border-b-2 transition ${activeTab === 'manager' ? 'border-hycu-blue text-hycu-blue bg-white shadow-sm' : 'border-transparent text-slate-600 hover:text-slate-900'}`}
+                            >
+                                <Icon name="book" /> 학기별 성적 관리
+                            </button>
+                            <button 
+                                onClick={() => setActiveTab('simulator')} 
+                                className={`px-5 py-3 font-semibold text-sm flex items-center gap-2 border-b-2 transition ${activeTab === 'simulator' ? 'border-hycu-blue text-hycu-blue bg-white shadow-sm' : 'border-transparent text-slate-600 hover:text-slate-900'}`}
+                            >
+                                <Icon name="calc" /> 학점·성적 시뮬레이터
+                            </button>
+                            <button 
+                                onClick={() => setActiveTab('curriculum')} 
+                                className={`px-5 py-3 font-semibold text-sm flex items-center gap-2 border-b-2 transition ${activeTab === 'curriculum' ? 'border-hycu-blue text-hycu-blue bg-white shadow-sm' : 'border-transparent text-slate-600 hover:text-slate-900'}`}
+                            >
+                                <Icon name="fileText" /> 학과 개설 과목 탐색
+                            </button>
+                        </div>
+                    </div>
+
+                    <main className="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 space-y-6">
+                        {}
+                        {activeTab === 'dashboard' && (
+                            <div className="space-y-6">
+                                {studentInfo.admissionType !== 'freshman' && (
+                                    <div className="bg-gradient-to-r from-blue-900 to-hycu-navy text-white rounded-2xl p-5 shadow-lg flex flex-col md:flex-row items-center justify-between gap-4">
+                                        <div className="space-y-1">
+                                            <div className="flex items-center gap-2">
+                                                <span className="bg-amber-400 text-slate-900 text-xs font-bold px-2.5 py-0.5 rounded-full">
+                                                    {transferInfo.label}
+                                                </span>
+                                                <h3 className="text-lg font-bold">전적대학 인정 학점 현황</h3>
+                                            </div>
+                                            <p className="text-xs text-blue-200">
+                                                입학 구분 [{HYCU_CONFIG.admissionTypes.find(a => a.value === studentInfo.admissionType)?.label}] 에 의해 총 <strong className="text-amber-300">{transferInfo.total}학점</strong>이 자동 인정 되었습니다.
+                                            </p>
+                                        </div>
+                                        <div className="flex items-center gap-4 bg-white/10 px-4 py-2 rounded-xl backdrop-blur-sm border border-white/10 text-center">
+                                            <div>
+                                                <div className="text-xs text-blue-200">인정 전공</div>
+                                                <div className="text-lg font-bold text-amber-300">{transferInfo.maj}학점</div>
+                                            </div>
+                                            <div className="w-px h-8 bg-white/20"></div>
+                                            <div>
+                                                <div className="text-xs text-blue-200">인정 교양</div>
+                                                <div className="text-lg font-bold text-emerald-300">{transferInfo.lib}학점</div>
+                                            </div>
+                                            <div className="w-px h-8 bg-white/20"></div>
+                                            <div>
+                                                <div className="text-xs text-blue-200">인정 일반</div>
+                                                <div className="text-lg font-bold text-sky-300">{transferInfo.gen}학점</div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                )}
+
+                                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                                    <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm relative overflow-hidden">
+                                        <div className="text-xs font-semibold text-slate-500 mb-1">총 이수 학점</div>
+                                        <div className="text-3xl font-black text-hycu-navy">
+                                            {stats.totalCompletedCredits} <span className="text-sm font-normal text-slate-400">/ 140 학점</span>
+                                        </div>
+                                        <div className="w-full bg-slate-100 rounded-full h-2 mt-3 overflow-hidden">
+                                            <div 
+                                                className="bg-hycu-blue h-2 rounded-full transition-all duration-500" 
+                                                style={{ width: `${Math.min(100, (stats.totalCompletedCredits / 140) * 100)}%` }}
+                                            ></div>
+                                        </div>
+                                        <div className="text-right text-xs text-slate-400 mt-1">
+                                            달성률 {((stats.totalCompletedCredits / 140) * 100).toFixed(1)}%
+                                        </div>
+                                    </div>
+
+                                    <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                                        <div className="text-xs font-semibold text-slate-500 mb-1">전체 평점 (Overall GPA)</div>
+                                        <div className="text-3xl font-black text-amber-600 flex items-baseline gap-2">
+                                            {stats.overallGpa}
+                                            <span className="text-xs text-slate-400 font-normal">/ 4.50</span>
+                                        </div>
+                                        <div className="text-xs text-slate-500 mt-3 flex justify-between">
+                                            <span>목표: {studentInfo.targetGpa}</span>
+                                            <span className={stats.overallGpa >= studentInfo.targetGpa ? "text-emerald-600 font-bold" : "text-slate-400"}>
+                                                {stats.overallGpa >= studentInfo.targetGpa ? "목표 달성중!" : "달성 순항 중"}
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                                        <div className="text-xs font-semibold text-slate-500 mb-1">전공 이수 학점</div>
+                                        <div className="text-3xl font-black text-indigo-600">
+                                            {stats.majorCredits} <span className="text-sm font-normal text-slate-400">/ 기준 {HYCU_CONFIG.minMajorCredits}학점</span>
+                                        </div>
+                                        <div className="w-full bg-slate-100 rounded-full h-2 mt-3 overflow-hidden">
+                                            <div 
+                                                className="bg-indigo-600 h-2 rounded-full transition-all" 
+                                                style={{ width: `${Math.min(100, (stats.majorCredits / HYCU_CONFIG.minMajorCredits) * 100)}%` }}
+                                            ></div>
+                                        </div>
+                                        <div className="text-right text-xs text-slate-400 mt-1">
+                                            전공 평점: {stats.majorGpa} / 4.5
+                                        </div>
+                                    </div>
+
+                                    <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+                                        <div className="text-xs font-semibold text-slate-500 mb-1">교양 이수 학점</div>
+                                        <div className="text-3xl font-black text-emerald-600">
+                                            {stats.libCredits} <span className="text-sm font-normal text-slate-400">/ 기준 {HYCU_CONFIG.minLibCredits}학점</span>
+                                        </div>
+                                        <div className="w-full bg-slate-100 rounded-full h-2 mt-3 overflow-hidden">
+                                            <div 
+                                                className="bg-emerald-500 h-2 rounded-full transition-all" 
+                                                style={{ width: `${Math.min(100, (stats.libCredits / HYCU_CONFIG.minLibCredits) * 100)}%` }}
+                                            ></div>
+                                        </div>
+                                        <div className="text-right text-xs text-slate-400 mt-1">
+                                            일반선택 {stats.genCredits}학점
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-4">
+                                    <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                                        <Icon name="check" className="text-emerald-500" /> 한양사이버대학교 졸업요건 자가진단
+                                    </h3>
+
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div className="p-4 rounded-xl border border-slate-100 bg-slate-50 flex items-center justify-between">
+                                            <div>
+                                                <div className="font-semibold text-sm text-slate-800">1. 졸업 총 학점 요건 (140학점 이상)</div>
+                                                <div className="text-xs text-slate-500">
+                                                    현재 취득: {stats.totalCompletedCredits}학점 (남은 학점: {Math.max(0, 140 - stats.totalCompletedCredits)}학점)
+                                                </div>
+                                            </div>
+                                            <div>
+                                                {stats.totalCompletedCredits >= 140 ? (
+                                                    <span className="bg-emerald-100 text-emerald-700 font-bold text-xs px-3 py-1 rounded-full">충족 완료</span>
+                                                ) : (
+                                                    <span className="bg-amber-100 text-amber-700 font-bold text-xs px-3 py-1 rounded-full">이수 중</span>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        <div className="p-4 rounded-xl border border-slate-100 bg-slate-50 flex items-center justify-between">
+                                            <div>
+                                                <div className="font-semibold text-sm text-slate-800">2. 전공 이수 요건 ({HYCU_CONFIG.minMajorCredits}학점 이상)</div>
+                                                <div className="text-xs text-slate-500">
+                                                    현재 전공: {stats.majorCredits}학점 (남은 전공: {Math.max(0, HYCU_CONFIG.minMajorCredits - stats.majorCredits)}학점)
+                                                </div>
+                                            </div>
+                                            <div>
+                                                {stats.majorCredits >= HYCU_CONFIG.minMajorCredits ? (
+                                                    <span className="bg-emerald-100 text-emerald-700 font-bold text-xs px-3 py-1 rounded-full">충족 완료</span>
+                                                ) : (
+                                                    <span className="bg-amber-100 text-amber-700 font-bold text-xs px-3 py-1 rounded-full">이수 중</span>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        <div className="p-4 rounded-xl border border-slate-100 bg-slate-50 flex items-center justify-between">
+                                            <div>
+                                                <div className="font-semibold text-sm text-slate-800">3. 교양 이수 요건 ({HYCU_CONFIG.minLibCredits}학점 이상)</div>
+                                                <div className="text-xs text-slate-500">
+                                                    현재 교양: {stats.libCredits}학점 (남은 교양: {Math.max(0, HYCU_CONFIG.minLibCredits - stats.libCredits)}학점)
+                                                </div>
+                                            </div>
+                                            <div>
+                                                {stats.libCredits >= HYCU_CONFIG.minLibCredits ? (
+                                                    <span className="bg-emerald-100 text-emerald-700 font-bold text-xs px-3 py-1 rounded-full">충족 완료</span>
+                                                ) : (
+                                                    <span className="bg-amber-100 text-amber-700 font-bold text-xs px-3 py-1 rounded-full">이수 중</span>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        <div className="p-4 rounded-xl border border-slate-100 bg-slate-50 flex items-center justify-between">
+                                            <div>
+                                                <div className="font-semibold text-sm text-slate-800">4. 졸업 평점 요건 (2.00 / 4.50 이상)</div>
+                                                <div className="text-xs text-slate-500">
+                                                    현재 평균 평점: {stats.overallGpa}
+                                                </div>
+                                            </div>
+                                            <div>
+                                                {stats.overallGpa >= 2.0 ? (
+                                                    <span className="bg-emerald-100 text-emerald-700 font-bold text-xs px-3 py-1 rounded-full">충족 완료</span>
+                                                ) : (
+                                                    <span className="bg-red-100 text-red-700 font-bold text-xs px-3 py-1 rounded-full">미달</span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {}
+                        {activeTab === 'manager' && (
+                            <div className="space-y-6">
+                                <form onSubmit={handleAddCourse} className="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-3">
+                                    <div className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
+                                        <Icon name="plus" className="text-hycu-sky" /> 신규 이수 과목 직접 등록
+                                    </div>
+                                    <div className="grid grid-cols-2 md:grid-cols-6 gap-3 text-sm">
+                                        <div>
+                                            <label className="block text-xs text-slate-500 mb-1">학기</label>
+                                            <select 
+                                                value={newCourse.semester} 
+                                                onChange={e => setNewCourse({ ...newCourse, semester: e.target.value })}
+                                                className="w-full p-2 border rounded-lg bg-white"
+                                            >
+                                                {["1-1", "1-2", "2-1", "2-2", "3-1", "3-2", "4-1", "4-2"].map(s => (
+                                                    <option key={s} value={s}>{s} 학기</option>
+                                                ))}
+                                            </select>
+                                        </div>
+
+                                        <div className="col-span-2">
+                                            <label className="block text-xs text-slate-500 mb-1">과목명</label>
+                                            <input 
+                                                type="text" 
+                                                placeholder="예: AI시대의컴퓨팅사고"
+                                                value={newCourse.name}
+                                                onChange={e => setNewCourse({ ...newCourse, name: e.target.value })}
+                                                className="w-full p-2 border rounded-lg focus:ring-2 focus:ring-hycu-blue outline-none"
+                                            />
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-xs text-slate-500 mb-1">학점</label>
+                                            <select 
+                                                value={newCourse.credits} 
+                                                onChange={e => setNewCourse({ ...newCourse, credits: Number(e.target.value) })}
+                                                className="w-full p-2 border rounded-lg bg-white"
+                                            >
+                                                {[1, 2, 3, 4].map(c => <option key={c} value={c}>{c} 학점</option>)}
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-xs text-slate-500 mb-1">이수 구분</label>
+                                            <select 
+                                                value={newCourse.type} 
+                                                onChange={e => setNewCourse({ ...newCourse, type: e.target.value })}
+                                                className="w-full p-2 border rounded-lg bg-white"
+                                            >
+                                                <option value="전공필수">전공필수</option>
+                                                <option value="전공선택">전공선택</option>
+                                                <option value="기초교양">기초교양</option>
+                                                <option value="영역교양">영역교양</option>
+                                                <option value="일반선택">일반선택</option>
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-xs text-slate-500 mb-1">취득 성적</label>
+                                            <select 
+                                                value={newCourse.grade} 
+                                                onChange={e => setNewCourse({ ...newCourse, grade: e.target.value })}
+                                                className="w-full p-2 border rounded-lg bg-white font-bold text-hycu-blue"
+                                            >
+                                                {Object.keys(HYCU_CONFIG.gradePoints).map(g => (
+                                                    <option key={g} value={g}>{g}</option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div className="flex justify-end">
+                                        <button type="submit" className="px-5 py-2 bg-hycu-navy hover:bg-slate-800 text-white font-semibold text-xs rounded-lg flex items-center gap-1 transition">
+                                            <Icon name="plus" size={14} /> 과목 목록 추가
+                                        </button>
+                                    </div>
+                                </form>
+
+                                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                                    <div className="p-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                                        <div className="font-bold text-slate-800 text-sm">
+                                            수강 학기별 등록 내역 ({userCourses.length}개 과목)
+                                        </div>
+                                        <div className="flex gap-1 text-xs">
+                                            <button 
+                                                onClick={() => setSelectedSemester('all')}
+                                                className={`px-3 py-1.5 rounded-lg border transition ${selectedSemester === 'all' ? 'bg-hycu-blue text-white border-hycu-blue' : 'bg-white text-slate-600'}`}
+                                            >
+                                                전체보기
+                                            </button>
+                                            {["1-1", "1-2", "2-1", "2-2", "3-1", "3-2", "4-1", "4-2"].map(s => (
+                                                <button 
+                                                    key={s}
+                                                    onClick={() => setSelectedSemester(s)}
+                                                    className={`px-2.5 py-1.5 rounded-lg border transition ${selectedSemester === s ? 'bg-hycu-blue text-white border-hycu-blue' : 'bg-white text-slate-600'}`}
+                                                >
+                                                    {s}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    <div className="overflow-x-auto">
+                                        <table className="w-full text-left border-collapse text-sm">
+                                            <thead>
+                                                <tr className="bg-slate-100 text-slate-600 text-xs uppercase border-b border-slate-200">
+                                                    <th className="p-3 pl-5">학기</th>
+                                                    <th className="p-3">구분</th>
+                                                    <th className="p-3">과목명</th>
+                                                    <th className="p-3">학점</th>
+                                                    <th className="p-3">성적</th>
+                                                    <th className="p-3">평점환산</th>
+                                                    <th className="p-3 text-right pr-5">관리</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-slate-100">
+                                                {userCourses
+                                                    .filter(c => selectedSemester === 'all' || c.semester === selectedSemester)
+                                                    .map(course => (
+                                                    <tr key={course.id} className="hover:bg-slate-50/80 transition">
+                                                        <td className="p-3 pl-5 font-semibold text-slate-500 text-xs">
+                                                            {course.semester} 학기
+                                                        </td>
+                                                        <td className="p-3">
+                                                            <span className={`text-xs px-2.5 py-0.5 rounded-md font-medium ${
+                                                                course.type.includes('전공') ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' :
+                                                                course.type.includes('교양') ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
+                                                                'bg-slate-100 text-slate-600'
+                                                            }`}>
+                                                                {course.type}
+                                                            </span>
+                                                        </td>
+                                                        <td className="p-3 font-semibold text-slate-800">
+                                                            {course.name}
+                                                        </td>
+                                                        <td className="p-3 text-slate-600">
+                                                            {course.credits} 학점
+                                                        </td>
+                                                        <td className="p-3 font-bold text-hycu-blue">
+                                                            {course.grade}
+                                                        </td>
+                                                        <td className="p-3 text-slate-500 font-mono text-xs">
+                                                            {HYCU_CONFIG.gradePoints[course.grade] !== null ? `${HYCU_CONFIG.gradePoints[course.grade]} / 4.5` : 'P/NP'}
+                                                        </td>
+                                                        <td className="p-3 text-right pr-5">
+                                                            <button 
+                                                                onClick={() => handleDeleteCourse(course.id)}
+                                                                className="p-1 text-red-500 hover:text-red-700 hover:bg-red-50 rounded transition"
+                                                            >
+                                                                <Icon name="trash" size={16} />
+                                                            </button>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                                {userCourses.length === 0 && (
+                                                    <tr>
+                                                        <td colSpan="7" className="p-8 text-center text-slate-400 text-sm">
+                                                            등록된 과목이 없습니다. 위의 입력 폼 또는 커리큘럼 탐색에서 과목을 추가해 보세요.
+                                                        </td>
+                                                    </tr>
+                                                )}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {}
+                        {activeTab === 'simulator' && (
+                            <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-6">
+                                <div>
+                                    <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                                        <Icon name="calc" className="text-hycu-sky" /> 목표 평점(GPA) 달성 시뮬레이터
+                                    </h3>
+                                    <p className="text-xs text-slate-500">
+                                        앞으로 남은 졸업 학점 동안 평균 몇 학점을 어떤 성적으로 취득해야 목표 평점에 도달할 수 있는지 계산합니다.
+                                    </p>
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 bg-slate-50 p-5 rounded-xl border border-slate-200">
+                                    <div>
+                                        <div className="text-xs text-slate-500 mb-1">현재 취득한 평점평균</div>
+                                        <div className="text-2xl font-bold text-slate-800">{stats.overallGpa} / 4.50</div>
+                                        <div className="text-xs text-slate-400 mt-1">성적 산출 학점: {stats.gradedCreditsSum}학점</div>
+                                    </div>
+
+                                    <div>
+                                        <div className="text-xs text-slate-500 mb-1">목표 평점 설정</div>
+                                        <div className="flex items-center gap-2">
+                                            <input 
+                                                type="number" 
+                                                step="0.05"
+                                                min="2.0"
+                                                max="4.5"
+                                                value={studentInfo.targetGpa}
+                                                onChange={e => setStudentInfo({ ...studentInfo, targetGpa: parseFloat(e.target.value) || 4.0 })}
+                                                className="w-28 p-2 border rounded-lg text-xl font-bold text-hycu-blue text-center bg-white"
+                                            />
+                                            <span className="text-sm font-semibold text-slate-600">점</span>
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <div className="text-xs text-slate-500 mb-1">졸업까지 남은 학점</div>
+                                        <div className="text-2xl font-bold text-indigo-600">
+                                            {Math.max(0, 140 - stats.totalCompletedCredits)} 학점
+                                        </div>
+                                        <div className="text-xs text-slate-400 mt-1">총 140학점 이수 기준</div>
+                                    </div>
+                                </div>
+
+                                {(() => {
+                                    const remainingCredits = Math.max(0, 140 - stats.totalCompletedCredits);
+                                    if (remainingCredits === 0) {
+                                        return (
+                                            <div className="p-4 bg-emerald-50 text-emerald-800 rounded-xl border border-emerald-200 font-medium text-sm">
+                                                🎉 축하합니다! 이미 졸업에 필요한 140학점 이상을 모두 이수하셨습니다.
+                                            </div>
+                                        );
+                                    }
+
+                                    const currentPoints = stats.overallGpa * stats.gradedCreditsSum;
+                                    const targetTotalPoints = studentInfo.targetGpa * (stats.gradedCreditsSum + remainingCredits);
+                                    const neededPoints = targetTotalPoints - currentPoints;
+                                    const requiredAvgGpa = neededPoints / remainingCredits;
+
+                                    return (
+                                        <div className="space-y-4">
+                                            <div className="p-5 bg-blue-50 border border-blue-200 rounded-xl text-slate-800 space-y-2">
+                                                <div className="font-bold text-base text-hycu-blue">
+                                                    💡 목표 평점 {studentInfo.targetGpa} 달성을 위한 필요 성적
+                                                </div>
+                                                <div className="text-sm leading-relaxed">
+                                                    남은 <strong className="text-indigo-600">{remainingCredits}학점</strong> 동안 평균 
+                                                    <span className="text-xl font-black text-amber-600 mx-1">
+                                                        {requiredAvgGpa > 4.5 ? "4.50 초과 (불가능)" : requiredAvgGpa < 0 ? "0.00 (이미달성)" : requiredAvgGpa.toFixed(2)}
+                                                    </span> 
+                                                    학점 이상을 받아야 합니다.
+                                                </div>
+                                            </div>
+
+                                            {requiredAvgGpa > 4.5 && (
+                                                <div className="p-4 bg-red-50 text-red-700 text-xs rounded-xl border border-red-200">
+                                                    ⚠️ 현재 남은 학점으로는 만점(4.50)을 모두 받아도 목표 평점에 도달하기 어렵습니다. 목표 평점을 현실적으로 조정해 보세요.
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })()}
+                            </div>
+                        )}
+
+                        {}
+                        {activeTab === 'curriculum' && (
+                            <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm space-y-5">
+                                <div>
+                                    <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
+                                        <Icon name="fileText" className="text-hycu-blue" /> [{studentInfo.department}] 및 교양 개설 과목 DB
+                                    </h3>
+                                    <p className="text-xs text-slate-500">
+                                        한양사이버대학교 교육과정 데이터베이스입니다. 원하는 과목을 클릭하면 내 성적표에 쉽게 바로 추가할 수 있습니다.
+                                    </p>
+                                </div>
+
+                                <div className="space-y-3">
+                                    <div className="font-bold text-sm text-indigo-900 border-b pb-1">
+                                        전공 과목 목록 ({studentInfo.department})
+                                    </div>
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                        {(HYCU_CONFIG.courseDatabase[studentInfo.department] || []).map((c, idx) => (
+                                            <div 
+                                                key={idx} 
+                                                onClick={() => handleAddFromDb({ ...c, type: studentInfo.department })}
+                                                className="p-3 border rounded-xl hover:border-hycu-blue hover:bg-blue-50/50 cursor-pointer transition flex items-center justify-between group"
+                                            >
+                                                <div>
+                                                    <div className="font-semibold text-sm text-slate-800 group-hover:text-hycu-blue">{c.name}</div>
+                                                    <div className="text-xs text-slate-400">{c.credits} 학점</div>
+                                                </div>
+                                                <span className="text-xs text-hycu-sky font-bold opacity-0 group-hover:opacity-100 transition">
+                                                    + 담기
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div className="space-y-3 pt-4">
+                                    <div className="font-bold text-sm text-emerald-900 border-b pb-1">
+                                        일반 / 기초교양 과목 목록
+                                    </div>
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                                        {(HYCU_CONFIG.courseDatabase["일반/교양"] || []).map((c, idx) => (
+                                            <div 
+                                                key={idx} 
+                                                onClick={() => handleAddFromDb({ ...c, type: "일반/교양" })}
+                                                className="p-3 border rounded-xl hover:border-emerald-500 hover:bg-emerald-50/50 cursor-pointer transition flex items-center justify-between group"
+                                            >
+                                                <div>
+                                                    <div className="font-semibold text-sm text-slate-800 group-hover:text-emerald-700">{c.name}</div>
+                                                    <div className="text-xs text-slate-400">{c.credits} 학점 · 교양</div>
+                                                </div>
+                                                <span className="text-xs text-emerald-600 font-bold opacity-0 group-hover:opacity-100 transition">
+                                                    + 담기
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </main>
+
+                    {}
+                    <div className="hidden print-only p-8 space-y-6">
+                        <div className="text-center border-b-2 border-hycu-navy pb-4">
+                            <h1 className="text-2xl font-bold text-hycu-navy">한양사이버대학교 학점 및 졸업 진단 리포트</h1>
+                            <p className="text-sm text-slate-500 mt-1">출력일자: {new Date().toLocaleDateString('ko-KR')}</p>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4 text-sm border p-4 rounded-lg bg-slate-50">
+                            <div><strong>소속학과:</strong> {studentInfo.department}</div>
+                            <div><strong>입학구분:</strong> {HYCU_CONFIG.admissionTypes.find(a => a.value === studentInfo.admissionType)?.label}</div>
+                            <div><strong>총 이수 학점:</strong> {stats.totalCompletedCredits} / 140 학점</div>
+                            <div><strong>전체 평점:</strong> {stats.overallGpa} / 4.50 (전공평점: {stats.majorGpa})</div>
+                        </div>
+
+                        <table className="w-full text-left border-collapse border text-xs">
+                            <thead>
+                                <tr className="bg-slate-200">
+                                    <th className="border p-2">학기</th>
+                                    <th className="border p-2">구분</th>
+                                    <th className="border p-2">과목명</th>
+                                    <th className="border p-2">학점</th>
+                                    <th className="border p-2">성적</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {userCourses.map(c => (
+                                    <tr key={c.id}>
+                                        <td className="border p-2">{c.semester}</td>
+                                        <td className="border p-2">{c.type}</td>
+                                        <td className="border p-2">{c.name}</td>
+                                        <td className="border p-2">{c.credits}</td>
+                                        <td className="border p-2">{c.grade}</td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <footer className="bg-slate-800 text-slate-400 text-xs py-4 text-center border-t border-slate-700 no-print mt-auto">
+                        <p>© {new Date().getFullYear()} {HYCU_CONFIG.univName} 학점 및 졸업 진단 학사 서포터. 본 시스템은 학생의 자가 학점 관리용 도구입니다.</p>
+                    </footer>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
